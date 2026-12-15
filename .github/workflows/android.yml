@@ -2,27 +2,31 @@ name: Android APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "feat/**"]
   pull_request:
   workflow_dispatch:
 
 jobs:
   check:
-    name: Desktop check
+    name: Rust core check
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libfontconfig1-dev
+          sudo apt-get install -y libasound2-dev
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
-      - name: Cargo check
+        with:
+          targets: aarch64-linux-android
+      - name: Cargo check (host)
         run: cargo check --all-targets
+      - name: Cargo test (host)
+        run: cargo test --lib
 
   apk:
-    name: Build arm64 APK
+    name: Build arm64 APK (Kotlin/Compose + Rust core)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -35,33 +39,27 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
-      - name: Fetch Android SDK and NDK
-        env:
-          RUSTUNE_ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
-          RUSTUNE_DOWNLOAD_CACHE: ${{ runner.temp }}/downloads
-        run: python3 scripts/fetch-android-toolchain.py
-      - name: Install cargo-apk2
-        run: cargo install cargo-apk2 --locked
-      - name: Build release APK (ephemeral test signing)
-        env:
-          ANDROID_HOME: ${{ runner.temp }}/android-sdk
-          ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
+      - name: Install Android SDK packages and NDK
         run: |
-          export ANDROID_NDK_ROOT="$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)"
-          echo "Using NDK: $ANDROID_NDK_ROOT"
-          # cargo-apk2 requires a release keystore. CI generates a throwaway
-          # one; artifacts are test-signed, not release-signed. For real
-          # releases, provide CARGO_APK_RELEASE_KEYSTORE(_PASSWORD) secrets.
-          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" \
-            -storepass rustune-test -keypass rustune-test -alias rustune-test \
-            -keyalg RSA -keysize 2048 -validity 3650 \
-            -dname "CN=Rustune Test, O=efzyn, C=ID"
-          export CARGO_APK_RELEASE_KEYSTORE="$RUNNER_TEMP/test.keystore"
-          export CARGO_APK_RELEASE_KEYSTORE_PASSWORD=rustune-test
-          cargo apk2 build --target aarch64-linux-android --lib --release
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build Rust core into jniLibs
+        run: |
+          cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release --lib
+          ls -lh app/src/main/jniLibs/arm64-v8a/
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK (test-signed, installable)
+        run: gradle :app:assembleDebug --stacktrace
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: rustune-arm64-apk
-          path: target/release/apk/*.apk
+          name: rustune-kotlin-arm64-apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
