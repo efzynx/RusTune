@@ -67,7 +67,7 @@ rustup target add aarch64-linux-android
 cargo install cargo-ndk
 
 # Build the Rust core into the Gradle project:
-cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release --lib
+cargo ndk -t arm64-v8a --platform 26 -o app/src/main/jniLibs build --release --lib
 
 # Build the APK (Gradle 8.9; run `gradle wrapper` once for ./gradlew):
 gradle :app:assembleDebug

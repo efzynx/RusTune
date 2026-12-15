@@ -132,8 +132,19 @@ class CorePlayer : SimpleBasePlayer(Looper.getMainLooper()) {
                     else -> Player.STATE_READY
                 }
             )
-            .setContentPositionMs((state.positionSecs * 1000).toLong())
-            .setContentBufferedPositionMs((state.durationSecs * 1000).toLong())
+            // Media3 1.5 takes a PositionSupplier, not a raw Long; reading
+            // `cached` inside the supplier keeps the session position live
+            // between the 500 ms polls without invalidating state.
+            .setContentPositionMs(
+                SimpleBasePlayer.PositionSupplier {
+                    (cached.positionSecs * 1000).toLong()
+                }
+            )
+            .setContentBufferedPositionMs(
+                SimpleBasePlayer.PositionSupplier {
+                    (cached.durationSecs * 1000).toLong()
+                }
+            )
         if (items.isNotEmpty()) {
             builder.setPlaylist(items)
             builder.setCurrentMediaItemIndex(
