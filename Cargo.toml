@@ -1,0 +1,112 @@
+[package]
+name = "rustune"
+version = "0.3.2"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Classic-modern local and OpenSubsonic music player for Android, written in Rust with Slint"
+
+[lib]
+name = "rustune"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "rustune-desktop"
+path = "src/main.rs"
+
+[dependencies]
+slint = { version = "1.19", features = ["backend-android-activity-06"] }
+symphonia = { version = "0.6", features = ["mp3", "flac", "ogg", "vorbis", "wav", "aac", "isomp4", "alac"] }
+lofty = "0.26"
+cpal = "0.18"
+ureq = { version = "3", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+md-5 = "0.11"
+percent-encoding = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Pinned to the classic 0.21 API; 0.22 is a ground-up rewrite.
+jni = "0.21"
+# Direct AAudio for exclusive / bit-perfect output.
+ndk = { version = "0.9", default-features = false, features = ["audio"] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = "symbols"
+
+# ---------------------------------------------------------------------------
+# Android packaging (cargo-apk2). No Gradle involved.
+# ---------------------------------------------------------------------------
+[package.metadata.android]
+use_aapt2 = true
+package = "id.efzyn.rustune"
+apk_name = "rustune"
+java_sources = "java"
+resources = "res"
+include_cplusplus_shared = true
+build_targets = ["aarch64-linux-android"]
+# Hand-written manifest; the generated one had invalid empty elements.
+manifest_override = "android/AndroidManifest.xml"
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 36
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_NETWORK_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_MEDIA_AUDIO"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_EXTERNAL_STORAGE"
+max_sdk_version = 32
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.FOREGROUND_SERVICE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.POST_NOTIFICATIONS"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.WAKE_LOCK"
+
+[package.metadata.android.application]
+label = "Rustune"
+icon = "@mipmap/ic_launcher"
+theme = "@android:style/Theme.DeviceDefault.NoActionBar"
+# A private OpenSubsonic server on a LAN is often plain HTTP.
+uses_cleartext_traffic = true
+extract_native_libs = true
+
+[[package.metadata.android.application.activity]]
+name = "android.app.NativeActivity"
+label = "Rustune"
+exported = true
+config_changes = "orientation|keyboardHidden|screenSize|screenLayout|uiMode"
+window_soft_input_mode = "adjustResize"
+
+[[package.metadata.android.application.activity.meta_data]]
+name = "android.app.lib_name"
+
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.MAIN", "android.intent.action.VIEW"]
+categories = ["android.intent.category.LAUNCHER"]
+
+# Thin Java stub: Android requires a Service class in the APK for foreground
+# playback. All playback logic stays in Rust; the stub only forwards events.
+[[package.metadata.android.application.service]]
+name = ".PlaybackService"
+exported = false
+foreground_service_type = "mediaPlayback"
