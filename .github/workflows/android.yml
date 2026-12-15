@@ -49,14 +49,29 @@ jobs:
         run: cargo install cargo-ndk --locked
       - name: Build Rust core into jniLibs
         run: |
-          cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release --lib
+          cargo ndk -t arm64-v8a --platform 26 -o app/src/main/jniLibs build --release --lib
           ls -lh app/src/main/jniLibs/arm64-v8a/
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+          # Save the Gradle cache from feat branches too (default is
+          # read-only outside the default branch), so dependency
+          # downloads survive between runs.
+          cache-read-only: false
       - name: Build debug APK (test-signed, installable)
-        run: gradle :app:assembleDebug --stacktrace
+        # Maven Central occasionally rate-limits GitHub runner IPs
+        # (HTTP 429 while resolving the classpath); retry a few times
+        # instead of failing the whole run on a transient limit.
+        run: |
+          for attempt in 1 2 3; do
+            if gradle :app:assembleDebug --stacktrace; then
+              exit 0
+            fi
+            echo "Gradle attempt $attempt failed; retrying in 60s"
+            sleep 60
+          done
+          exit 1
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

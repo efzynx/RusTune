@@ -1,15 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hand-written manifest (cargo-apk2 manifest_override). The generated
-     manifest contained invalid empty elements from a cargo-apk2
-     serialization bug, so the manifest is maintained explicitly. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="id.efzyn.rustune"
-    android:versionCode="302"
-    android:versionName="0.3.2">
-
-    <uses-sdk
-        android:minSdkVersion="26"
-        android:targetSdkVersion="36" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -28,24 +18,22 @@
         android:required="false" />
 
     <application
+        android:name=".RustuneApp"
         android:label="Rustune"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:theme="@style/Theme.Rustune"
         android:extractNativeLibs="true"
         android:usesCleartextTraffic="true"
         android:allowBackup="true">
 
         <activity
-            android:name="android.app.NativeActivity"
+            android:name=".MainActivity"
             android:label="Rustune"
             android:exported="true"
             android:launchMode="singleTop"
             android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode"
             android:windowSoftInputMode="adjustResize">
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="rustune" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -54,7 +42,12 @@
 
         <service
             android:name=".PlaybackService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.session.MediaButtonReceiver" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

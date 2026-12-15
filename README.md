@@ -1,6 +1,7 @@
 # Rustune
 
-A classic-modern music player for Android, written in Rust with a Slint UI.
+A classic-modern music player for Android: Rust audio core with a
+Kotlin/Jetpack Compose shell.
 It plays local files and streams from a private OpenSubsonic server
 (Navidrome, Airsonic-Advanced, Gonic, LMS, and compatible servers).
 
@@ -8,10 +9,10 @@ The look is deliberate: warm espresso, cream and brass, serif display type,
 hairline rules, a spinning vinyl disc and a VU meter, over a clean modern
 layout.
 
-## Features (0.2.0)
+## Features (0.4.0, Kotlin/Compose migration)
 
-- Local library scan of `Music` and `Download` folders with tag reading
-  (title, artist, album, duration, embedded cover art) via lofty.
+- Local library from MediaStore (title, artist, album, duration), with
+  embedded cover art and lyrics read by the Rust core via lofty.
 - OpenSubsonic client with token (MD5 salt) authentication:
   - album list (`getAlbumList2`), album tracks (`getAlbum`)
   - search (`search3`), random songs, starred songs
@@ -44,11 +45,10 @@ layout.
     peaking EQ (60/230/910/3600/14000 Hz), all bypassed in bit-perfect
     mode
 - Queue, shuffle, repeat (off/all/one), seek, next/previous.
-- Foreground playback service with notification controls, media session
-  (lock screen and Bluetooth), audio focus handling, and pause on headset
-  unplug. The service is a thin Java stub because Android requires a
-  `Service` class in the APK; all playback logic is Rust and the stub only
-  forwards events over JNI.
+- Media3 `MediaSessionService`: notification, quick-settings toggle,
+  lock screen and Bluetooth controls. The session player is a thin
+  adapter forwarding to the Rust core over a JSON JNI bridge; Media3
+  never decodes or outputs audio, so bit-perfect behavior stays in Rust.
 - Server settings are stored in the app-private data directory. The
   password is stored in plain text inside the app sandbox, as with most
   Subsonic clients, because token authentication needs it per request.
@@ -57,60 +57,45 @@ layout.
 
 ## Building
 
-Requirements: Rust stable, JDK 17, Android SDK platform 36, build-tools
-36.0.0, and a recent stable NDK (r30 or newer; Slint's prebuilt Skia
-renderer needs its C++ standard library).
+Requirements: Rust stable with the `aarch64-linux-android` target,
+JDK 17, Android SDK platform 35, and a recent stable NDK.
+Minimum Android version is 8.0 (API 26), where AAudio exclusive mode
+exists.
 
 ```bash
 rustup target add aarch64-linux-android
-cargo install cargo-apk2
+cargo install cargo-ndk
 
-# Optional helper if sdkmanager cannot reach dl.google.com:
-python3 scripts/fetch-android-toolchain.py
-export ANDROID_HOME="$HOME/workspace/tools/android-sdk"
-export ANDROID_NDK_ROOT="$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)"
-export JAVA_HOME=/path/to/jdk-17
+# Build the Rust core into the Gradle project:
+cargo ndk -t arm64-v8a --platform 26 -o app/src/main/jniLibs build --release --lib
 
-# cargo-apk2 needs a signing keystore for release builds:
-export CARGO_APK_RELEASE_KEYSTORE=/path/to/your.keystore
-export CARGO_APK_RELEASE_KEYSTORE_PASSWORD=...
-cargo apk2 build --target aarch64-linux-android --lib --release
-# APK: target/release/apk/
+# Build the APK (Gradle 8.9; run `gradle wrapper` once for ./gradlew):
+gradle :app:assembleDebug
+# APK: app/build/outputs/apk/debug/
 ```
 
-Install on a connected device with `cargo apk2 run --target
-aarch64-linux-android --lib`, or push the APK with `adb install`.
-
-A GitHub Actions workflow (`.github/workflows/android.yml`) builds the
-arm64 APK and uploads it as an artifact.
-
-## Desktop development
-
-The same code builds for desktop, which is handy for UI work:
-
-```bash
-cargo run --bin rustune-desktop
-# RUSTUNE_MUSIC_DIR=/path/to/music cargo run --bin rustune-desktop
-```
-
-On Linux you need ALSA and fontconfig development packages
-(`libasound2-dev`, `libfontconfig1-dev` on Debian/Ubuntu).
+A GitHub Actions workflow (`.github/workflows/android.yml`) runs the
+same steps and uploads the APK as an artifact. See
+`docs/kotlin-migration.md` for the architecture split and the
+verified sandbox build constraint (Gradle cannot run there; CI or
+Android Studio builds the APK).
 
 ## Architecture
 
 | Module | Responsibility |
 | --- | --- |
-| `ui/app.slint` | Classic-modern interface |
-| `src/lib.rs` | App state, queue logic, UI wiring |
+| `app/.../MainActivity.kt` | Compose UI: LOCAL/STREAM, chips, now playing, pipeline panel, settings |
+| `app/.../PlaybackService.kt` | Media3 session service, adapter over the Rust core |
+| `app/.../MediaStoreLibrary.kt` | Local library via MediaStore |
+| `app/.../RustCore.kt` | JNI bridge declarations and JSON models |
+| `src/lib.rs` | Queue/state core and the JSON JNI bridge |
 | `src/player.rs` | Symphonia decode thread, ring buffer, cpal + direct AAudio output, EQ/ReplayGain DSP |
 | `src/subsonic.rs` | OpenSubsonic REST client |
-| `src/library.rs` | Local scan and tag reading |
-| `src/android.rs` | JNI glue: permissions, service control, action callback |
-| `java/.../PlaybackService.java` | Foreground service, notification, media session |
+| `src/library.rs` | Embedded cover/lyrics extraction via lofty |
+| `src/config.rs`, `src/model.rs` | Persisted config and shared models |
 
 ## Roadmap
 
-- MediaStore-based local library instead of folder walking.
 - Star/unstar from the player, artist browsing, pagination.
 - Gapless playback and a high-quality resampler (`rubato`).
 - USB Audio Class direct driver for DACs that refuse AAudio exclusive
@@ -119,4 +104,4 @@ On Linux you need ALSA and fontconfig development packages
 
 ## License
 
-GPL-3.0-only. Slint is used under its GPLv3 option.
+GPL-3.0-only.
