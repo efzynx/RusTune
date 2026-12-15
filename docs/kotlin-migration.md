@@ -1,9 +1,13 @@
 # Rustune Kotlin/Compose Migration Plan
 
-Status: decided by the maintainer on 2026-12-15. UI and Android platform
-layer move to Kotlin/Jetpack Compose; the audio and streaming core stays
-Rust. This document records the verified build-route constraint and the
-planned split so the scaffold can start without re-deciding basics.
+Status: decided by the maintainer on 2026-12-15; scaffold implemented
+on branch `feat/kotlin-compose` the same day (Rust core without Slint,
+JSON JNI bridge, Compose shell, Media3 session service, MediaStore
+library, Gradle project, CI workflow in `android.yml.new` pending
+maintainer move to `.github/workflows/android.yml`). UI and Android
+platform layer are Kotlin/Jetpack Compose; the audio and streaming
+core stays Rust. This document records the verified build-route
+constraint and the split.
 
 ## Why
 
@@ -44,9 +48,10 @@ Build routes, in order of preference:
    in principle, fragile in practice (transitive metadata, transforms).
    Only worth attempting if CI and local builds are both unavailable.
 
-Until route 1 or 2 is chosen, Kotlin code written in the sandbox can be
-syntax-checked only if kotlinc is fetched via curl; Compose compilation
-cannot be verified here. That limitation must be stated with any delivery.
+Route 1 was chosen: the repository is `efzynx/RusTune` and CI builds
+the APK. Kotlin/Compose compilation is verified by CI, not in the
+sandbox; the Rust core is verified in the sandbox with
+`cargo check` for host and `aarch64-linux-android`.
 
 ## Architecture split
 
@@ -122,9 +127,11 @@ version-tolerant:
 4. Build via the chosen route; device-test against the same checklist
    as 0.3.1 plus MediaStore library and quick toggle.
 
-## Open decision
+## Open items
 
-Build route: create a GitHub repository for Rustune so CI builds the
-Kotlin APK, or build on the maintainer's machine with Android Studio.
-Scaffolding (steps 2-3) can proceed in the sandbox either way; only
-APK verification depends on this choice.
+- Maintainer moves `android.yml.new` to `.github/workflows/android.yml`
+  (the Muse GitHub App lacks the workflows permission), then the first
+  CI run on `feat/kotlin-compose` is the Kotlin compile gate.
+- Device test on Android 11 with the JA11 DAC: MediaStore library,
+  STREAM login and playback, notification/quick toggle, background
+  playback, pipeline panel verdicts.

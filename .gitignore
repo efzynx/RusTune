@@ -2,3 +2,8 @@
 *.apk
 *.aab
 .DS_Store
+.gradle/
+build/
+app/build/
+local.properties
+app/src/main/jniLibs/
