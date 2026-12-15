@@ -57,7 +57,7 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 3650 \
             -dname "CN=Rustune Test, O=efzyn, C=ID"
           export CARGO_APK_RELEASE_KEYSTORE="$RUNNER_TEMP/test.keystore"
-          export CARGO_APK_RELEASE_KEYSTORE_PASSWORD="rustune-test"
+          export CARGO_APK_RELEASE_KEYSTORE_PASSWORD=rustune-test
           cargo apk2 build --target aarch64-linux-android --lib --release
       - name: Upload APK
         uses: actions/upload-artifact@v4
