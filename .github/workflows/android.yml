@@ -49,7 +49,7 @@ jobs:
         run: cargo install cargo-ndk --locked
       - name: Build Rust core into jniLibs
         run: |
-          cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release --lib
+          cargo ndk -t arm64-v8a --platform 26 -o app/src/main/jniLibs build --release --lib
           ls -lh app/src/main/jniLibs/arm64-v8a/
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
