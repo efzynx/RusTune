@@ -66,6 +66,19 @@ fun parseCoreResult(text: String): CoreResult {
     }
 }
 
+private fun JSONObject.nullableString(name: String): String? =
+    if (has(name) && !isNull(name)) optString(name).ifEmpty { null } else null
+
+private fun JSONObject.nullableInt(name: String): Int? =
+    if (has(name) && !isNull(name)) optInt(name) else null
+
+private fun JSONObject.nullableDouble(name: String): Double? =
+    if (has(name) && !isNull(name)) {
+        optDouble(name).takeIf { it.isFinite() }
+    } else {
+        null
+    }
+
 data class Track(
     val title: String,
     val artist: String,
@@ -87,7 +100,9 @@ data class Track(
         put("title", title)
         put("artist", artist)
         put("album", album)
-        put("durationSecs", durationSecs)
+        // JSONObject.put(Double) throws on NaN/Infinity; never let a
+        // non-finite value reach it.
+        put("durationSecs", if (durationSecs.isFinite()) durationSecs else 0.0)
         put("sourceType", sourceType)
         put("sourceId", sourceId)
         coverId?.let { put("coverId", it) }
@@ -95,7 +110,7 @@ data class Track(
         sampleRate?.let { put("sampleRate", it) }
         bitDepth?.let { put("bitDepth", it) }
         bitRateKbps?.let { put("bitRateKbps", it) }
-        replayGainDb?.let { put("replayGainDb", it) }
+        replayGainDb?.takeIf { it.isFinite() }?.let { put("replayGainDb", it) }
     }
 
     fun sourceInfo(): String {
@@ -114,15 +129,20 @@ data class Track(
             title = obj.optString("title"),
             artist = obj.optString("artist"),
             album = obj.optString("album"),
-            durationSecs = obj.optDouble("durationSecs", 0.0),
+            durationSecs = obj.optDouble("durationSecs", 0.0)
+                .takeIf { it.isFinite() } ?: 0.0,
             sourceType = obj.optString("sourceType", "server"),
             sourceId = obj.optString("sourceId"),
-            coverId = obj.optString("coverId").ifEmpty { null },
-            suffix = obj.optString("suffix").ifEmpty { null },
-            sampleRate = if (obj.has("sampleRate")) obj.optInt("sampleRate") else null,
-            bitDepth = if (obj.has("bitDepth")) obj.optInt("bitDepth") else null,
-            bitRateKbps = if (obj.has("bitRateKbps")) obj.optInt("bitRateKbps") else null,
-            replayGainDb = if (obj.has("replayGainDb")) obj.optDouble("replayGainDb") else null,
+            // The Rust core serializes Option::None as JSON null.
+            // optString/optInt/optDouble do not treat that as absent:
+            // optString returns "null", optDouble returns NaN (which
+            // later crashed JSONObject.put in toJson). Guard with isNull.
+            coverId = obj.nullableString("coverId"),
+            suffix = obj.nullableString("suffix"),
+            sampleRate = obj.nullableInt("sampleRate"),
+            bitDepth = obj.nullableInt("bitDepth"),
+            bitRateKbps = obj.nullableInt("bitRateKbps"),
+            replayGainDb = obj.nullableDouble("replayGainDb"),
         )
 
         fun listFromJson(array: JSONArray): List<Track> =
